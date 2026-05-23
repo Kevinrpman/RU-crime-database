@@ -35,7 +35,18 @@ public class RUCrimeDatabase {
      * @param incident An incident object which we will use to add to the hash table:
      */
     public void addIncident(Incident incident) {
-        // WRITE YOUR CODE HERE
+        int index = hashFunction(incident.getIncidentNumber());
+        
+        LLNode<Incident> newNode = new LLNode<Incident>(incident);
+        newNode.setNext(incidentTable[index]);
+        incidentTable[index] = newNode;
+        
+        totalIncidents++;
+        
+        double loadFactor = (double) totalIncidents / incidentTable.length;
+        if (loadFactor >= LOAD_FACTOR_THRESHOLD) {
+            rehash();
+        }
 
     }
 
@@ -44,7 +55,32 @@ public class RUCrimeDatabase {
      * @param filename Path to file containing incident data
      */
     public void buildIncidentTable(String inputfile) {
-        // WRITE YOUR CODE HERE
+       StdIn.setFile(inputfile);
+        
+        while (!StdIn.isEmpty()) {
+            String line = StdIn.readLine();
+            if (line == null || line.trim().isEmpty()) {
+                continue;
+            }
+            
+            String[] parts = line.split(",");
+            if (parts.length >= 7) {
+                String incidentNumber = parts[0].trim();
+                String nature = parts[1].trim();
+                String reportDate = parts[2].trim();
+                String occurrenceDate = parts[3].trim();
+                String location = parts[4].trim();
+                String disposition = parts[5].trim();
+                String generalLocation = parts[6].trim();
+                
+                Category category = Category.fromString(nature);
+                
+                Incident incident = new Incident(incidentNumber, nature, reportDate, 
+                                                 occurrenceDate, location, disposition, 
+                                                 generalLocation, category);
+                addIncident(incident);
+            }
+        }
         
     }
  
@@ -54,7 +90,28 @@ public class RUCrimeDatabase {
      * This is called when the load factor exceeds a certain threshold.
      */
     public void rehash() {
-        // WRITE YOUR CODE HERE
+        LLNode<Incident>[] oldTable = incidentTable;
+        int oldSize = oldTable.length;
+        
+        incidentTable = new LLNode[oldSize * 2];
+        totalIncidents = 0;
+        
+        for (int i = 0; i < oldSize; i++) {
+            LLNode<Incident> current = oldTable[i];
+            while (current != null) {
+                Incident incident = current.getData();
+                LLNode<Incident> next = current.getNext();
+                
+                int newIndex = hashFunction(incident.getIncidentNumber());
+                
+                LLNode<Incident> newNode = new LLNode<Incident>(incident);
+                newNode.setNext(incidentTable[newIndex]);
+                incidentTable[newIndex] = newNode;
+                
+                totalIncidents++;
+                current = next;
+            }
+        }
         
     } 
 
@@ -63,7 +120,27 @@ public class RUCrimeDatabase {
      * @param incidentNumber The incident number of the incident to delete 
      */
     public void deleteIncident(String incidentNumber) {
-        // WRITE YOUR CODE HERE
+        int index = hashFunction(incidentNumber);
+        
+        if (incidentTable[index] == null) {
+            return;
+        }
+        
+        if (incidentTable[index].getData().getIncidentNumber().equals(incidentNumber)) {
+            incidentTable[index] = incidentTable[index].getNext();
+            totalIncidents--;
+            return;
+        }
+        
+        LLNode<Incident> current = incidentTable[index];
+        while (current.getNext() != null) {
+            if (current.getNext().getData().getIncidentNumber().equals(incidentNumber)) {
+                current.setNext(current.getNext().getNext());
+                totalIncidents--;
+                return;
+            }
+            current = current.getNext();
+        }
         
     }
 
@@ -73,7 +150,30 @@ public class RUCrimeDatabase {
      * @param other RUCrimeDatabase to copy new incidents from
      */
     public void join(RUCrimeDatabase other) {
-        // WRITE YOUR CODE HERE
+        LLNode<Incident>[] otherTable = other.getIncidentTable();
+        for (int i = 0; i < otherTable.length; i++) {
+            LLNode<Incident> current = otherTable[i];
+            while (current != null) {
+                Incident incident = current.getData();
+                
+                boolean exists = false;
+                int index = hashFunction(incident.getIncidentNumber());
+                LLNode<Incident> checkNode = incidentTable[index];
+                while (checkNode != null) {
+                    if (checkNode.getData().getIncidentNumber().equals(incident.getIncidentNumber())) {
+                        exists = true;
+                        break;
+                    }
+                    checkNode = checkNode.getNext();
+                }
+                
+                if (!exists) {
+                    addIncident(incident);
+                }
+                
+                current = current.getNext();
+            }
+        }
         
     } 
     
@@ -83,9 +183,49 @@ public class RUCrimeDatabase {
      * @return ArrayList<String> containing the top K locations
      */
     public ArrayList<String> topKLocations(int K) {
-        // WRITE YOUR CODE HERE
+        String[] locations = {"ACADEMIC", "CAMPUS SERVICES", "OTHER", "PARKING LOT", 
+                             "RECREATION", "RESIDENTIAL", "STREET/ROADWAY"};
+        int[] counts = new int[locations.length];
         
-        return null; // Replace this line, it is provided so the code compiles
+        for (int i = 0; i < incidentTable.length; i++) {
+            LLNode<Incident> current = incidentTable[i];
+            while (current != null) {
+                Incident incident = current.getData();
+                String generalLocation = incident.getGeneralLocation();
+                
+                for (int j = 0; j < locations.length; j++) {
+                    if (locations[j].equals(generalLocation)) {
+                        counts[j]++;
+                        break;
+                    }
+                }
+                
+                current = current.getNext();
+            }
+        }
+        
+        Integer[] indices = new Integer[locations.length];
+        for (int i = 0; i < indices.length; i++) {
+            indices[i] = i;
+        }
+        
+        java.util.Arrays.sort(indices, new java.util.Comparator<Integer>() {
+            @Override
+            public int compare(Integer i1, Integer i2) {
+                if (counts[i2] != counts[i1]) {
+                    return counts[i2] - counts[i1];
+                }
+                return locations[i1].compareTo(locations[i2]);
+            }
+        });
+        
+        ArrayList<String> result = new ArrayList<String>();
+        int numToAdd = Math.min(K, locations.length);
+        for (int i = 0; i < numToAdd; i++) {
+            result.add(locations[indices[i]]);
+        }
+        
+        return result;
     }  
 
     /**
@@ -95,9 +235,32 @@ public class RUCrimeDatabase {
      * @return A HashMap<Category, Double> with percentage of incidents of each category
      */
     public HashMap<Category, Double> natureBreakdown() { 
-        // WRITE YOUR CODE HERE
-
-        return null; // Replace this line, it is provided so the code compiles
+        HashMap<Category, Double> breakdown = new HashMap<Category, Double>();
+        
+        breakdown.put(Category.PROPERTY, 0.0);
+        breakdown.put(Category.VIOLENT, 0.0);
+        breakdown.put(Category.MISCHIEF, 0.0);
+        breakdown.put(Category.TRESPASS, 0.0);
+        breakdown.put(Category.OTHER, 0.0);
+        
+        for (int i = 0; i < incidentTable.length; i++) {
+            LLNode<Incident> current = incidentTable[i];
+            while (current != null) {
+                Incident incident = current.getData();
+                Category category = incident.getCategory();
+                
+                breakdown.put(category, breakdown.get(category) + 1);
+                
+                current = current.getNext();
+            }
+        }
+        
+        for (Category category : breakdown.keySet()) {
+            double percentage = 100.0 * (breakdown.get(category) / totalIncidents);
+            breakdown.put(category, percentage);
+        }
+        
+        return breakdown;
     }
 
     //Given methods
